@@ -1,0 +1,49 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>VESPER NOIR module tester</title>
+<style>html,body{margin:0;background:#05080d}#game-shell{position:relative;width:1280px;height:720px}#game-canvas{width:1280px;height:720px;background:#05080d}.layer{position:absolute;inset:0;pointer-events:none}#ui-layer{z-index:20}#story-layer{z-index:30}</style>
+</head><body>
+<div id="game-shell"><canvas id="game-canvas" width="1280" height="720"></canvas>
+<div id="ui-layer" class="layer"></div><div id="story-layer" class="layer"></div></div>
+<div id="boot-log"></div>
+<script>
+// Load whatever src files currently exist (manifest written by run_ui.py into
+// tests/artifacts/module_manifest.json), in contract order, excluding main.js
+// (full-game boot is tested via index.html). Falls back to the 3 core files.
+window.__loadErrors = [];
+function loadScript(src){
+  return new Promise(function(resolve){
+    var s = document.createElement('script'); s.src = src;
+    s.onload = function(){ resolve({src:src, ok:true}); };
+    s.onerror = function(){ window.__loadErrors.push(src); resolve({src:src, ok:false}); };
+    document.head.appendChild(s);
+  });
+}
+(function boot(){
+  fetch('artifacts/module_manifest.json').then(function(r){ return r.ok ? r.json() : null; })
+    .then(function(m){
+      var files = (m && m.files && m.files.length) ? m.files :
+        ['src/core/config.js','src/core/input.js','src/core/world.js'];
+      var chain = Promise.resolve([]); var results = [];
+      files.forEach(function(f){
+        chain = chain.then(function(){ return loadScript('../' + f.replace(/^\.\//,'')); })
+          .then(function(r){ results.push(r); });
+      });
+      return chain.then(function(){
+        window.__loaded = results;
+        try {
+          var c = document.getElementById('game-canvas');
+          if (window.NC && NC.Input && !NC.Input.canvas) NC.Input.init(c);
+          if (window.NC && NC.Camera && NC.CFG) NC.Camera.snap(NC.CFG.PLAYER_START.x, NC.CFG.PLAYER_START.y);
+          // Call init() on any isolated module that defines it (guarded).
+          ['Weather','Water','Roads','Sky','Buildings','Combat','Vehicles','Player',
+           'Civilians','Police','Interactions','Audio','Story','UI'].forEach(function(n){
+            try { if (window.NC && NC[n] && typeof NC[n].init === 'function') NC[n].init(); }
+            catch(e){ window.__loadErrors.push(n + ':init ' + e.message); }
+          });
+          document.getElementById('boot-log').textContent = 'loaded:' + results.filter(function(r){return r.ok;}).map(function(r){return r.src;}).join(',');
+        } catch(e){ window.__loadErrors.push('boot ' + e.message); }
+      });
+    }).catch(function(e){ window.__loadErrors.push('manifest ' + e.message); });
+})();
+</script>
+</body></html>

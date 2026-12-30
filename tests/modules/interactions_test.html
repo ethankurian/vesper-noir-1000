@@ -1,0 +1,194 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Interactions tests</title>
+<body>
+<p>Open console / see below. Results also on <code>window.__INTERACTIONS_TEST__</code>.</p>
+<pre id="out">running…</pre>
+<script src="../../src/core/config.js"></script>
+<script src="../../src/core/input.js"></script>
+<script src="../../src/core/world.js"></script>
+<script src="../../src/interactions.js"></script>
+<script>
+/*TEST-BEGIN*/
+function runInteractionsTests() {
+  const NC = window.NC;
+  const results = [];
+  function check(name, cond, extra) { results.push({ name, pass: !!cond, extra: extra || '' }); }
+  function approx(a, b, eps) { return Math.abs(a - b) <= (eps || 0.01); }
+
+  // ---- stubs for other agents' modules ----
+  const heatCalls = [], soldEvents = [], robbedEvents = [], alarmEvents = [];
+  let removedCars = [];
+  NC.Game = { state: 'playing', stats: { carsSold: 0, banksRobbed: 0, kills: 0, deaths: 0, shotsFired: 0 } };
+  NC.Player = { x: 320, y: 716, angle: 0, hp: 100, maxHp: 100, inCar: null, alive: true };
+  NC.Police = { addHeat(n, reason) { heatCalls.push({ n, reason }); } };
+  NC.Audio = { sfx() {} };
+  NC.UI = { toast() {} };
+  const storyState = { completed: {}, active: {} };
+  NC.Story = {
+    hasCompleted(id) { return !!storyState.completed[id]; },
+    isMissionActive(id) { return !!storyState.active[id]; }
+  };
+  NC.Vehicles = { list: [], remove(car) { removedCars.push(car); const i = this.list.indexOf(car); if (i >= 0) this.list.splice(i, 1); } };
+  NC.Events.on('car:sold', d => soldEvents.push(d));
+  NC.Events.on('bank:robbed', d => robbedEvents.push(d));
+  NC.Events.on('bank:alarmStarted', d => alarmEvents.push(d));
+
+  function resetWorld() {
+    NC.Wallet.reset();
+    NC.Game.stats = { carsSold: 0, banksRobbed: 0 };
+    heatCalls.length = soldEvents.length = robbedEvents.length = alarmEvents.length = 0;
+    removedCars = [];
+    storyState.completed = {}; storyState.active = {};
+    NC.Player.inCar = null; NC.Player.alive = true;
+    NC.Player.x = 320; NC.Player.y = 716;
+    NC.Input.keys = {}; NC.Input.pressed = {};
+    NC.Interactions.reset();
+  }
+  function endFrame() { NC.Input.endFrame(); }
+  function pressE() { NC.Input.keys.KeyE = true; NC.Input.pressed.KeyE = true; }
+  function holdSeconds(sec, dt) {
+    dt = dt || 0.1;
+    for (let t = 0; t < sec - 1e-9; t += dt) { NC.Interactions.update(dt); endFrame(); }
+  }
+
+  NC.Interactions.init();
+
+  // ---- bank map / availability ----
+  resetWorld();
+  const banks = NC.Interactions.getBanks();
+  check('banks built (3)', Object.keys(banks).length === 3 && banks.harborSavings && banks.vesperTrust && banks.firstMeridian);
+  check('harbor available', banks.harborSavings.status === 'available');
+  check('vesperTrust locked before m1', banks.vesperTrust.status === 'locked');
+  check('firstMeridian locked without m3', banks.firstMeridian.status === 'locked');
+  storyState.completed.m1 = true; storyState.active.m3 = true;
+  NC.Interactions.update(0.1); endFrame();
+  check('vesperTrust available after m1', banks.vesperTrust.status === 'available');
+  check('firstMeridian available during m3', banks.firstMeridian.status === 'available');
+
+  // ---- car sale ----
+  resetWorld();
+  const car = { id: 7, kind: 'muscle', name: 'Sabre', value: 45, x: 180, y: 700, angle: 0, hp: 100, driver: 'player', tags: ['m1'], data: { mission: 'm1' }, dead: false, controls: { throttle: 1, brake: 0, steer: 0 } };
+  NC.Vehicles.list = [car];
+  NC.Player.inCar = car; NC.Player.x = car.x; NC.Player.y = car.y;
+  NC.Interactions.update(0.1); endFrame();
+  const pr = NC.Interactions.getPrompt();
+  check('sale prompt', pr && pr.key === 'E' && /Sell Sabre — 45 coins/.test(pr.text), pr && pr.text);
+  pressE();
+  NC.Interactions.update(0.1);
+  check('E consumed on sale', NC.Input.pressed.KeyE === false);
+  endFrame();
+  check('sale pays 45', NC.Wallet.coins === 45, 'coins=' + NC.Wallet.coins);
+  check('carsSold stat', NC.Game.stats.carsSold === 1);
+  check('car removed via Vehicles.remove', removedCars.length === 1 && removedCars[0] === car);
+  check('player ejected', NC.Player.inCar === null && isFinite(NC.Player.x) && isFinite(NC.Player.y));
+  check('car driver cleared', car.driver === null);
+  check('car:sold snapshot', soldEvents.length === 1 && soldEvents[0].car.id === 7 && soldEvents[0].car.value === 45 &&
+    soldEvents[0].car.tags[0] === 'm1' && soldEvents[0].car.data.mission === 'm1' && soldEvents[0].price === 45 && soldEvents[0].atSal === true,
+    JSON.stringify(soldEvents[0]));
+  check('no prompt after sale', NC.Interactions.getPrompt() === null);
+
+  // nosell car: no sale
+  resetWorld();
+  const car2 = { id: 8, kind: 'sedan', name: 'Vesper Sedan', value: 45, x: 180, y: 700, angle: 0, hp: 100, driver: 'player', tags: ['nosell'], data: {}, dead: false };
+  NC.Player.inCar = car2;
+  NC.Interactions.update(0.1); endFrame();
+  check('nosell: no prompt', NC.Interactions.getPrompt() === null);
+  pressE(); NC.Interactions.update(0.1); endFrame();
+  check('nosell: not sold', NC.Wallet.coins === 0 && removedCars.length === 0 && NC.Player.inCar === car2);
+
+  // on foot at Sal's: no sale
+  resetWorld();
+  NC.Player.x = 180; NC.Player.y = 700;
+  NC.Interactions.update(0.1); endFrame();
+  check('on foot at Sal: no sale prompt', NC.Interactions.getPrompt() === null);
+
+  // ---- bank heist: Harbor Savings ----
+  resetWorld();
+  const hb = NC.World.BANKS.find(b => b.id === 'harborSavings');
+  NC.Player.x = hb.marker.x; NC.Player.y = hb.marker.y;
+  NC.Interactions.update(0.1); endFrame();
+  const bp = NC.Interactions.getPrompt();
+  check('bank prompt (hold)', bp && bp.hold === true && bp.progress === 0, bp && bp.text);
+  pressE();
+  NC.Interactions.update(0.1); // first held frame: consumes press, starts alarm
+  check('E consumed on vault press', NC.Input.pressed.KeyE === false);
+  endFrame();
+  check('alarmStarted once on start', alarmEvents.length === 1 && alarmEvents[0].bankId === 'harborSavings');
+  check('alarm heat +1', heatCalls.length === 1 && heatCalls[0].n === 1);
+  holdSeconds(1.65); // ~1.75s total held
+  check('progress ~0.5 mid-hold', approx(banks.harborSavings.progress, 0.5, 0.06), 'p=' + banks.harborSavings.progress);
+  check('alarm still once', alarmEvents.length === 1 && heatCalls.length === 1);
+  // leave marker: progress resets, alarm flag kept
+  NC.Player.x = hb.marker.x + 300; NC.Player.y = hb.marker.y;
+  NC.Interactions.update(0.1); endFrame();
+  check('progress resets on leaving marker', banks.harborSavings.progress === 0);
+  check('no bank prompt outside marker', NC.Interactions.getPrompt() === null);
+  // return and finish the hold
+  NC.Player.x = hb.marker.x; NC.Player.y = hb.marker.y;
+  pressE();
+  holdSeconds(3.6);
+  check('bank robbed', banks.harborSavings.status === 'robbed');
+  check('payout 140', NC.Wallet.coins === 140, 'coins=' + NC.Wallet.coins);
+  check('banksRobbed stat', NC.Game.stats.banksRobbed === 1);
+  check('total heat from bank = 2 (alarm+vault)', heatCalls.length === 2 && heatCalls[1].n === 1 && /Vault/.test(heatCalls[1].reason), JSON.stringify(heatCalls));
+  check('bank:robbed event', robbedEvents.length === 1 && robbedEvents[0].bankId === 'harborSavings' && robbedEvents[0].reward === 140 && robbedEvents[0].story === false);
+  // no double payout
+  const coinsBefore = NC.Wallet.coins;
+  pressE(); holdSeconds(4);
+  check('no double payout', NC.Wallet.coins === coinsBefore && NC.Game.stats.banksRobbed === 1);
+  check('prompt cleared after robbery', NC.Interactions.getPrompt() === null);
+
+  // ---- locked bank: First Meridian outside M3 ----
+  resetWorld();
+  const fm = NC.World.BANKS.find(b => b.id === 'firstMeridian');
+  NC.Player.x = fm.marker.x; NC.Player.y = fm.marker.y;
+  pressE(); holdSeconds(4);
+  check('firstMeridian locked: no payout', NC.Wallet.coins === 0 && banks.firstMeridian.status === 'locked');
+  check('firstMeridian locked: no prompt', NC.Interactions.getPrompt() === null);
+  check('firstMeridian locked: no alarm', alarmEvents.length === 0 && heatCalls.length === 0);
+
+  // ---- in a car at a bank: no heist ----
+  resetWorld();
+  NC.Player.inCar = { id: 9, kind: 'sedan', name: 'Vesper Sedan', value: 45, x: hb.marker.x, y: hb.marker.y, angle: 0, hp: 100, driver: 'player', tags: [], data: {}, dead: false };
+  NC.Player.x = hb.marker.x; NC.Player.y = hb.marker.y;
+  pressE(); holdSeconds(4);
+  check('in car at bank: no robbery', NC.Wallet.coins === 0 && banks.harborSavings.status === 'available');
+
+  // ---- reset restores ----
+  resetWorld();
+  check('reset: harbor available again', banks.harborSavings.status === 'available' && banks.harborSavings.progress === 0 && banks.harborSavings.alarmed === false);
+  check('reset: particles cleared', NC.Interactions.particles.length === 0);
+
+  // ---- draw smoke test with a recording stub ctx ----
+  resetWorld();
+  const calls = [];
+  const stubCtx = new Proxy({}, {
+    get(t, prop) { if (prop in t) return t[prop]; return function () { calls.push(String(prop)); }; },
+    set(t, prop, v) { t[prop] = v; return true; }
+  });
+  let drawOk = true;
+  try {
+    NC.Player.x = hb.marker.x; NC.Player.y = hb.marker.y;
+    pressE(); holdSeconds(0.5);
+    NC.Interactions.draw(stubCtx, { x: 0, y: 0, ox: 0, oy: 0 }, 1.25);
+    // off-camera culling path too
+    NC.Interactions.draw(stubCtx, { x: 3000, y: 2000, ox: 0, oy: 0 }, 2);
+  } catch (e) { drawOk = false; results.push({ name: 'draw threw: ' + e.message, pass: false, extra: '' }); }
+  check('draw smoke (incl. progress arc path)', drawOk && calls.indexOf('arc') >= 0 && calls.indexOf('fillText') >= 0);
+
+  const failed = results.filter(r => !r.pass);
+  return { total: results.length, passed: results.length - failed.length, failed, results };
+}
+/*TEST-END*/
+(function () {
+  const out = runInteractionsTests();
+  window.__INTERACTIONS_TEST__ = out;
+  const lines = out.results.map(r => (r.pass ? 'PASS ' : 'FAIL ') + r.name + (r.extra ? '  [' + r.extra + ']' : ''));
+  lines.unshift('Interactions: ' + out.passed + '/' + out.total + ' passed');
+  const el = (typeof document !== 'undefined') && document.getElementById('out');
+  if (el) el.textContent = lines.join('\n');
+  if (typeof console !== 'undefined') console.log(lines.join('\n'));
+})();
+</script>
+</body>

@@ -1,0 +1,28 @@
+/* Base shell only. UI styles live in css/ui.css; cutscene styles in css/story.css. */
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0; width: 100%; height: 100%;
+  background: #020407; color: #ece5d5; overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none; -webkit-user-select: none;
+}
+body { display: flex; align-items: center; justify-content: center; }
+#game-shell {
+  position: relative;
+  width: min(100vw, calc(100vh * 16 / 9));
+  height: min(100vh, calc(100vw * 9 / 16));
+  max-width: 100vw; max-height: 100vh;
+  overflow: hidden; background: #05080d;
+  box-shadow: 0 0 80px rgba(0, 0, 0, 0.9);
+  isolation: isolate;
+}
+#game-canvas {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  display: block; background: #05080d; outline: none;
+  cursor: crosshair;
+}
+.layer { position: absolute; inset: 0; pointer-events: none; }
+#ui-layer { z-index: 20; }
+#story-layer { z-index: 30; }
+button { font: inherit; }

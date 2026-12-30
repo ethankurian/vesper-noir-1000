@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>VESPER NOIR: 1000</title>
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/ui.css">
+  <link rel="stylesheet" href="css/story.css">
+</head>
+<body>
+  <main id="game-shell" aria-label="Vesper Noir: 1000 game">
+    <canvas id="game-canvas" width="1280" height="720" aria-label="Game view"></canvas>
+    <div id="ui-layer" class="layer"></div>
+    <div id="story-layer" class="layer"></div>
+  </main>
+  <noscript><p style="color:#eee;text-align:center;padding:2rem">Vesper Noir: 1000 needs JavaScript enabled.</p></noscript>
+
+  <!-- Core (lead-owned) -->
+  <script src="src/core/config.js"></script>
+  <script src="src/core/input.js"></script>
+  <script src="src/core/world.js"></script>
+  <!-- Environment -->
+  <script src="src/weather.js"></script>
+  <script src="src/water.js"></script>
+  <script src="src/roads.js"></script>
+  <script src="src/sky.js"></script>
+  <script src="src/buildings.js"></script>
+  <!-- Gameplay -->
+  <script src="src/combat.js"></script>
+  <script src="src/vehicles.js"></script>
+  <script src="src/player.js"></script>
+  <script src="src/civilians.js"></script>
+  <script src="src/police.js"></script>
+  <script src="src/interactions.js"></script>
+  <script src="src/audio.js"></script>
+  <script src="src/story.js"></script>
+  <script src="src/ui.js"></script>
+  <!-- Glue -->
+  <script src="src/main.js"></script>
+</body>
+</html>

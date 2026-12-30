@@ -1,0 +1,97 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>NC.Weather test</title>
+<canvas id="game" width="1280" height="720"></canvas>
+<pre id="out">running…</pre>
+<script src="../../src/core/config.js"></script>
+<script src="../../src/core/world.js"></script>
+<script src="../../src/weather.js"></script>
+<script>
+(function () {
+  var lines = [], fails = 0;
+  function ok(name, cond, extra) {
+    lines.push((cond ? 'PASS ' : 'FAIL ') + name + (extra ? ' :: ' + extra : ''));
+    if (!cond) fails++;
+  }
+  var W = NC.Weather;
+  // 1. Works before init()
+  var s0 = W.getState();
+  ok('pre-init getState heavy rain', s0.type === 'rain' && s0.rain > 0.7 && /RAIN/.test(s0.label), JSON.stringify(s0.label));
+  ok('pre-init isRaining', W.isRaining() === true);
+  var cv = document.getElementById('game'), ctx = cv.getContext('2d');
+  W.drawScreen(ctx, 1280, 720, 0); W.drawGround(ctx, NC.Camera, 0); // must not throw pre-init
+  ok('pre-init draws do not throw', true);
+
+  W.init(); W.init(); // idempotent
+  var s1 = W.getState();
+  ok('init starts rain 35-60s cycle', s1.type === 'rain' && s1.duration >= 35 && s1.duration <= 60, 'dur=' + s1.duration.toFixed(1));
+
+  var changed = null, thunder = 0;
+  NC.Events.on('weather:changed', function (d) { changed = d; });
+  NC.Events.on('weather:thunder', function () { thunder++; });
+
+  // 2. set() forces + resets timer + emits
+  W.set('drizzle');
+  var s2 = W.getState();
+  ok('set(drizzle)', s2.type === 'drizzle' && Math.abs(s2.rain - 0.32) < 1e-9 && changed && changed.type === 'drizzle', s2.label);
+  ok('set resets elapsed', s2.elapsed === 0 && s2.nextIn >= 35);
+
+  W.set('clear'); ok('clear not raining', W.isRaining() === false && W.getState().fog < 0.2);
+  W.set('fog'); ok('fog preset', W.getState().fog > 0.9 && W.isRaining() === false, W.getState().label);
+  W.set('bogus'); ok('bogus type falls back to rain', W.getState().type === 'rain');
+
+  // 3. Storm: lightning flash + thunder event within a few seconds of sim time
+  W.set('storm');
+  var sawFlash = false;
+  for (var i = 0; i < 400 && thunder === 0; i++) { W.update(0.1); if (W.getState().flash > 0.05) sawFlash = true; }
+  ok('storm lightning flash', sawFlash, 'flash=' + W.getState().flash.toFixed(2));
+  ok('storm weather:thunder emitted', thunder >= 1, 'thunder=' + thunder);
+
+  // 4. Auto-cycle: short forced duration rolls over to a different valid type
+  W.set('rain', { duration: 1 });
+  var before = W.getState().type;
+  for (var j = 0; j < 30; j++) W.update(0.1); // 3s sim > 1s duration (dt clamped 0.1 ok)
+  var after = W.getState().type;
+  ok('auto-cycle advances', after !== before && !!NC.Weather && ['rain','drizzle','storm','fog','clear'].indexOf(after) >= 0, before + '->' + after);
+
+  // 5. Draws in every type, world + screen space, identity & cam-translated
+  ['rain', 'drizzle', 'storm', 'fog', 'clear'].forEach(function (ty) {
+    W.set(ty);
+    for (var k = 0; k < 20; k++) W.update(1 / 60);
+    ctx.fillStyle = '#101823'; ctx.fillRect(0, 0, 1280, 720);
+    NC.Camera.snap(1200, 900);
+    ctx.save(); ctx.translate(-(NC.Camera.x + NC.Camera.ox), -(NC.Camera.y + NC.Camera.oy));
+    W.drawGround(ctx, NC.Camera, k / 60); ctx.restore();
+    W.drawGround(ctx, NC.Camera, k / 60); // identity-transform path
+    W.drawScreen(ctx, 1280, 720, k / 60);
+    var st = W.getState();
+    ok('draws ' + ty, st.type === ty && st.counts.puddles === 150, 'drops=' + st.counts.drops + ' spl=' + st.counts.splashes + ' rip=' + st.counts.ripples);
+  });
+
+  // 6. Caps: particle counts never exceed pools after heavy rain sim
+  W.set('storm');
+  for (var m = 0; m < 600; m++) W.update(1 / 60);
+  var sc = W.getState().counts;
+  ok('particle caps', sc.drops <= 340 && sc.splashes <= 120 && sc.ripples <= 90, JSON.stringify(sc));
+
+  // 7. Determinism: two fresh resets produce same initial duration was consumed already;
+  //    instead verify reset() returns to heavy rain cleanly.
+  W.reset();
+  var sr = W.getState();
+  ok('reset -> heavy rain, no flash', sr.type === 'rain' && sr.rain > 0.7 && sr.flash === 0, sr.label);
+
+  // Leave a representative frame on the canvas for screenshots.
+  W.set('storm'); for (var n = 0; n < 90; n++) W.update(1 / 60);
+  ctx.fillStyle = '#141b26'; ctx.fillRect(0, 0, 1280, 720);
+  ctx.fillStyle = '#1b2029'; ctx.fillRect(0, 0, 1280, 720);
+  NC.Camera.snap(1400, 1000);
+  ctx.save(); ctx.translate(-NC.Camera.x, -NC.Camera.y);
+  ctx.fillStyle = '#232a36'; ctx.fillRect(0, 980, 1280, 160);
+  W.drawGround(ctx, NC.Camera, 1.5); ctx.restore();
+  W.drawScreen(ctx, 1280, 720, 1.5);
+
+  lines.push('RESULT ' + (fails ? fails + ' FAILURES' : 'ALL PASS'));
+  document.getElementById('out').textContent = lines.join('\n');
+  document.title = fails ? 'WEATHER TEST FAIL' : 'WEATHER TEST PASS';
+})();
+</script>

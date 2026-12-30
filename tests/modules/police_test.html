@@ -1,0 +1,95 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>VESPER NOIR — Police test harness</title>
+<p>Open console. Simulated harness: stubs Vehicles/Combat/Player, drives heat 0..6,
+checks star clamp, spawning, decay-by-hiding, bust, and clear/reset leak-freedom.
+Results rendered into &lt;pre id="out"&gt; and console.</p>
+<pre id="out">running…</pre>
+<script src="../../src/core/config.js"></script>
+<script src="../../src/core/input.js"></script>
+<script src="../../src/core/world.js"></script>
+<script src="../../src/police.js"></script>
+<script>
+// ---- stubs (contract-shaped) ----
+window.NC = window.NC || {};
+const NC = window.NC;
+NC.Player = { x: 1410, y: 1000, angle: 0, hp: 100, maxHp: 100, alive: true, inCar: null };
+NC.Game = NC.Game || { stats: {}, downCalls: [], playerDown(k){ this.downCalls.push(k); } };
+NC.Combat = {
+  targets: [], bullets: [],
+  addTarget(t){ this.targets.push(t); return t; },
+  removeTarget(t){ const i=this.targets.indexOf(t); if(i>=0) this.targets.splice(i,1); },
+  addBullet(b){ this.bullets.push(b); NC.Events.emit('gunshot',{x:b.x,y:b.y,team:b.team,owner:b.owner}); },
+  reset(){ this.targets.length=0; this.bullets.length=0; }
+};
+NC.Vehicles = {
+  list: [], _id: 0,
+  spawn(o){ const c = Object.assign({id:++this._id, x:o.x,y:o.y,angle:o.angle||0, kind:o.kind||'police',
+    w:46,h:23, speed:0, hp:145, maxHp:145, driver:o.driver||null, owner:o.owner||'world',
+    controls:{throttle:0,steer:0,brake:0,handbrake:false}, ai:o.ai||null, tags:o.tags||[], dead:false}, {});
+    this.list.push(c); return c; },
+  remove(c){ const i=this.list.indexOf(c); if(i>=0) this.list.splice(i,1); },
+  getAll(){ return this.list; },
+  reset(){ this.list.length=0; },
+  update(dt){ for(const c of this.list.slice()){ if(c.ai&&c.ai.update) c.ai.update(dt,c);
+    c.angle += (c.controls.steer||0)*dt*1.8; c.speed = 200*(c.controls.throttle||0);
+    c.x += Math.cos(c.angle)*c.speed*dt; c.y += Math.sin(c.angle)*c.speed*dt; } }
+};
+NC.Police.init();
+const out = []; const log = (ok,name,extra)=>{ out.push((ok?'PASS':'FAIL')+' '+name+(extra?' — '+extra:'')); };
+const step = (sec)=>{ const n=Math.round(sec*60); for(let i=0;i<n;i++){ NC.Vehicles.update(1/60); NC.Police.update(1/60); } };
+
+// 1. heat clamp
+NC.Police.reset(); NC.Police.addHeat(99,'test');
+log(Math.abs(NC.Police.getHeat()-6)<1e-9 && NC.Police.getStars()===6,'heat clamps at 6', 'heat='+NC.Police.getHeat());
+// 2. spawn at 6 stars
+step(6);
+const blips = NC.Police.getBlips();
+const nCop = blips.filter(b=>b.type==='cop').length, nCar = blips.filter(b=>b.type==='car').length, nHeli = blips.filter(b=>b.type==='heli').length;
+log(nCop>0 && nCop<=9,'foot cops spawned <=9','cop='+nCop);
+log(nCar>=1 && nCar<=5,'cop cars spawned <=5','car='+nCar);
+log(nHeli===1,'helicopter at 6 stars','heli='+nHeli);
+log(NC.Combat.targets.length===nCop,'combat targets == foot cops', NC.Combat.targets.length+' vs '+nCop);
+// 3. cop can be shot down via its target
+const t0 = NC.Combat.targets[0];
+if (t0){ const before = NC.Police.cops.length; t0.onHit(9999); log(NC.Police.cops.length===before-1 && !NC.Combat.targets.includes(t0),'cop death removes target'); }
+// 4. decay: teleport player far from all units, hide (no LOS/range) -> heat drops by 1 per tier window
+NC.Police.reset(); NC.Police.addHeat(1,'test'); step(1.5);
+log(NC.Police.getStars()===1,'1 star after reset+add','heat='+NC.Police.getHeat());
+NC.Player.x = 600; NC.Player.y = 600;
+// Pin units >560px away every frame (test world has no Buildings solids, so LOS is
+// always true once in range; remaining out-of-range is the hidden condition under test).
+for (let i = 0; i < 60*5; i++) {
+  NC.Police.cops.forEach(c=>{ c.x = 3200; c.y = 2300; });
+  NC.Vehicles.list.forEach(c=>{ c.x = 3200; c.y = 2300; });
+  NC.Police.update(1/60);
+}
+log(NC.Police.getHeat()===0 || NC.Police.getHeat()<1,'decay toward 0 when hidden','heat='+NC.Police.getHeat());
+// 5. bust: cop next to on-foot player, no recent shot
+NC.Police.reset(); NC.Police.addHeat(1,'test'); step(1.5);
+const cop = NC.Police.cops[0];
+if (cop){ NC.Player.x = 1410; NC.Player.y = 1000; cop.x = NC.Player.x+10; cop.y = NC.Player.y; cop.speed = 0;
+  // pin cop next to player each frame via speed 0 movement toward desired 26 keeps it near
+  cop.x = NC.Player.x + 20; cop.y = NC.Player.y;
+  for(let i=0;i<120;i++){ cop.x = NC.Player.x+20; cop.y = NC.Player.y; NC.Police.update(1/60); if(NC.Game.downCalls.length) break; } }
+log(NC.Game.downCalls.includes('busted'),'busted triggered','calls='+NC.Game.downCalls.join(','));
+// 5b. player gunshot near a cop -> +0.5 once (1.5s throttle)
+NC.Police.reset(); NC.Police.addHeat(1,'test'); step(1.5);
+const heatBefore = NC.Police.getHeat();
+NC.Events.emit('gunshot', {x:NC.Player.x, y:NC.Player.y, team:'player'});
+NC.Events.emit('gunshot', {x:NC.Player.x, y:NC.Player.y, team:'player'});
+log(Math.abs(NC.Police.getHeat() - (heatBefore + 0.5)) < 1e-9, 'gunshot +0.5 throttled', 'heat='+NC.Police.getHeat());
+// 6. clear / reset leak-freedom
+NC.Police.setWanted(6); step(3); NC.Police.clear('test');
+log(NC.Police.getHeat()===0 && NC.Police.getBlips().length===0 && NC.Combat.targets.length===0 && NC.Vehicles.list.length===0,
+  'clear removes all units/targets/cars','blips='+NC.Police.getBlips().length+' targets='+NC.Combat.targets.length+' cars='+NC.Vehicles.list.length);
+NC.Police.reset();
+log(NC.Police.getHeat()===0,'reset heat 0');
+// 7. 1-star cops do not shoot
+NC.Game.downCalls.length=0; NC.Combat.bullets.length=0;
+NC.Police.addHeat(1,'test'); step(3);
+log(!NC.Combat.bullets.some(b=>b.team==='police'),'1-star cops do not shoot (bust only)','bullets='+NC.Combat.bullets.length);
+
+document.getElementById('out').textContent = out.join('\n');
+console.log(out.join('\n'));
+</script>

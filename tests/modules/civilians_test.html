@@ -1,0 +1,123 @@
+<!doctype html><meta charset="utf-8"><title>civilians test</title>
+<body><pre id="out">RUNNING</pre><canvas id="c" width="1280" height="720"></canvas>
+<script>window.addEventListener('error',function(e){document.getElementById('out').textContent='ERROR: '+(e.message||e.error&&e.error.message||e.filename)+' line '+(e.lineno||'?');});</script>
+<script src="../../src/core/config.js"></script>
+<script src="../../src/core/world.js"></script>
+<script src="../../src/civilians.js"></script>
+<script>
+// ---- Contract stubs (Vehicles/Combat/Police/Weather/Player not yet built) ----
+(function(){
+  const NC = window.NC;
+  NC.Combat = { targets: [],
+    addTarget(t){ this.targets.push(t); },
+    removeTarget(t){ const i=this.targets.indexOf(t); if(i>=0) this.targets.splice(i,1); } };
+  NC.Weather = { getState(){ return { rain: 0.6, type:'rain' }; } };
+  NC.Police = { heat: 0, calls: [],
+    getHeat(){ return this.heat; }, addHeat(n,r){ this.heat += n; this.calls.push([n,r]); } };
+  NC.Player = { x: 320, y: 716, inCar: null, alive: true };
+  let nextId = 1;
+  NC.Vehicles = { list: [],
+    spawn(o){
+      const ct = NC.CFG.CAR_TYPES[o.kind] || NC.CFG.CAR_TYPES.sedan;
+      const car = { id: nextId++, x:o.x, y:o.y, angle:o.angle||0, speed:0, w:ct.w, h:ct.h,
+        kind:o.kind, name:ct.name, value:ct.value, hp:ct.hp, maxHp:ct.hp, color:o.color||ct.color,
+        driver:o.driver||null, owner:o.owner||'world', controls:{throttle:0,steer:0,brake:0,handbrake:false},
+        ai:o.ai||null, tags:o.tags||[], data:o.data||{}, dead:false };
+      car.combatTarget = { x:car.x, y:car.y, r:18, team:'civ', alive:true, car };
+      NC.Combat.addTarget(car.combatTarget);
+      this.list.push(car); return car;
+    },
+    remove(car){ const i=this.list.indexOf(car); if(i>=0) this.list.splice(i,1);
+      if(car.combatTarget) NC.Combat.removeTarget(car.combatTarget); car.dead = true; },
+    getAll(){ return this.list; }, getNearest(){ return null; },
+    reset(){ this.list.slice().forEach(c=>this.remove(c)); },
+    update(dt){
+      for (const car of this.list.slice()){
+        if (car.ai && car.ai.update) car.ai.update(dt, car);
+        const ct = car.controls || {};
+        if (ct.throttle) car.speed += ct.throttle * 260 * dt;
+        if (ct.brake) car.speed -= Math.sign(car.speed) * Math.min(Math.abs(car.speed), 320*dt);
+        car.speed -= car.speed * 0.9 * dt;
+        car.speed = Math.max(-60, Math.min(300, car.speed));
+        if (Math.abs(car.speed) > 1) car.angle += (ct.steer||0) * Math.max(-1.4, Math.min(1.4, car.speed/160)) * 1.9 * dt;
+        car.x += Math.cos(car.angle) * car.speed * dt;
+        car.y += Math.sin(car.angle) * car.speed * dt;
+        const r = NC.World.resolveCircle(car.x, car.y, 16); car.x = r.x; car.y = r.y;
+        if (car.combatTarget){ car.combatTarget.x = car.x; car.combatTarget.y = car.y; }
+      }
+    } };
+})();
+
+const out = [];
+function ok(name, cond, extra){ out.push((cond?'PASS ':'FAIL ')+name+(extra!=null?' :: '+extra:'')); if(!cond) window.__fail=true; }
+
+(function run(){
+  const NC = window.NC, Civ = NC.Civilians, W = NC.World;
+  NC.Camera.snap(320, 716);
+  Civ.init(); Civ.reset();
+  let moved = 0; const px = new Map();
+  for (let f=0; f<900; f++){            // 15s at 60fps
+    Civ.update(1/60); NC.Vehicles.update(1/60);
+    if (f===60) for (const p of Civ.peds) px.set(p.id, [p.x,p.y]);
+    if (f===300){ for (const p of Civ.peds){ const s=px.get(p.id); if(s) moved += Math.hypot(p.x-s[0],p.y-s[1]); } }
+  }
+  let c = Civ.getCounts();
+  ok('ped count 28-40', c.peds>=28 && c.peds<=40, JSON.stringify(c));
+  ok('traffic count 10-14', c.cars>=10 && c.cars<=14, 'cars='+c.cars);
+  ok('combat targets registered (peds+cars)', NC.Combat.targets.length >= c.peds + c.cars, String(NC.Combat.targets.length));
+  ok('peds walk (moved>200px total between f60-f300)', moved>200, 'moved='+Math.round(moved));
+  let movingCars = NC.Vehicles.list.filter(k=>k.driver==='civilian' && Math.abs(k.speed)>25).length;
+  ok('traffic drives', movingCars>=5, 'moving='+movingCars+'/'+NC.Vehicles.list.length);
+  let onSidewalk = 0, onRoad = 0;
+  for (const p of Civ.peds){ if (W.isSidewalk(p.x,p.y)) onSidewalk++; if (W.roadGridAt(p.x,p.y)) onRoad++; }
+  ok('most peds on sidewalks, none on roads long-term', onSidewalk >= Civ.peds.length*0.5 && onRoad===0, `sw=${onSidewalk} road=${onRoad}/${Civ.peds.length}`);
+  let inSolid = Civ.peds.filter(p=>W.circleHits(p.x,p.y,9)).length;
+  ok('no ped inside solid', inSolid===0, String(inSolid));
+
+  // Gunshot panic
+  const ped = Civ.peds.find(p=>p.state==='walk') || Civ.peds[0];
+  NC.Events.emit('gunshot', {x: ped.x+10, y: ped.y, team:'player'});
+  ok('gunshot panic (flee/cower)', ped.state==='flee'||ped.state==='cower', ped.state);
+
+  // Hit -> down, one-time heat + event
+  const heatBefore = NC.Police.calls.length; let killedEvents=0;
+  NC.Events.on('crime:civilianKilled', ()=>killedEvents++);
+  const target = ped.target;
+  target.onHit(999, {});
+  ok('onHit knocks down', ped.state==='down' && ped.alive===false && target.alive===false);
+  ok('heat once (0.6)', NC.Police.calls.length===heatBefore+1, JSON.stringify(NC.Police.calls.slice(-1)));
+  target.onHit(999, {});
+  ok('second hit: no double heat/event', NC.Police.calls.length===heatBefore+1 && killedEvents===1, 'events='+killedEvents);
+  ok('blood decal spawned', Civ.blood.length>=1, String(Civ.blood.length));
+
+  // Jacked driver flees
+  const jackCar = NC.Vehicles.list.find(k=>k.driver==='civilian');
+  const before = Civ.peds.length;
+  NC.Events.emit('car:jacked', {car: jackCar, hadDriver: true});
+  const driverPed = Civ.peds[Civ.peds.length-1];
+  ok('jacked spawns fleeing driver', Civ.peds.length===before+1 && driverPed.state==='flee', driverPed && driverPed.state);
+
+  // Player car run-over
+  const victim = Civ.peds.find(p=>p.alive && p.state!=='down') || Civ.peds[0];
+  const pcar = NC.Vehicles.spawn({kind:'sedan', x:victim.x, y:victim.y, angle:0, driver:'player', owner:'world'});
+  pcar.speed = 120; NC.Player.inCar = pcar;
+  Civ.update(1/60);
+  ok('player car >65 knocks ped down', victim.state==='down', victim.state);
+  NC.Player.inCar = null; NC.Vehicles.remove(pcar);
+
+  // Draw (smoke) with real ctx
+  const ctx = document.getElementById('c').getContext('2d');
+  let drawErr = null; try { Civ.draw(ctx, NC.Camera, 1.0); } catch(e){ drawErr = e; }
+  ok('draw no throw', !drawErr, drawErr && drawErr.message);
+
+  // Reset cleans up
+  const heatCalls = NC.Police.calls.length;
+  Civ.reset();
+  ok('reset clears peds/blood, keeps traffic spawning', Civ.peds.length<=4 && Civ.blood.length===0, JSON.stringify(Civ.getCounts()));
+  for (let f=0; f<120; f++){ Civ.update(1/60); NC.Vehicles.update(1/60); }
+  ok('reset repopulates', Civ.peds.length>=10 && Civ.cars.length>=3, JSON.stringify(Civ.getCounts()));
+
+  document.getElementById('out').textContent = out.join('\n') + '\n' + (window.__fail ? 'RESULT FAIL' : 'RESULT PASS');
+})();
+</script>
+</body>

@@ -1,0 +1,220 @@
+/* VESPER NOIR: 1000 — story/cutscene overlay (owned by story agent).
+ * DOM is created by src/story.js inside #story-layer. */
+#story-layer {
+  pointer-events: none;
+}
+
+.vn-story {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: auto;
+  color: #ece5d5;
+  font-family: Georgia, "Times New Roman", "Palatino Linotype", serif;
+  overflow: hidden;
+  user-select: none;
+}
+.vn-story.vn-story-hidden {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+/* Cinematic scrim / vignette behind panel text */
+.vn-story-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 78% 52% at 50% 62%, rgba(10, 14, 22, 0.10) 0%, rgba(5, 8, 13, 0.28) 55%, rgba(2, 3, 6, 0.62) 100%),
+    linear-gradient(180deg, rgba(0,0,0,0.18) 0%, rgba(0,0,0,0.00) 22%, rgba(0,0,0,0.00) 58%, rgba(0,0,0,0.52) 100%);
+  pointer-events: none;
+}
+
+/* Letterbox bars */
+.vn-story-bar {
+  position: absolute;
+  left: 0; right: 0;
+  height: 84px;
+  background: linear-gradient(180deg, #030508 0%, #080c12 100%);
+  box-shadow: 0 0 24px rgba(0,0,0,0.65);
+  z-index: 2;
+  pointer-events: none;
+}
+.vn-story-bar-top {
+  top: 0;
+  border-bottom: 1px solid rgba(242, 178, 75, 0.18);
+  background: linear-gradient(180deg, #020406 0%, #090d14 100%);
+}
+.vn-story-bar-bottom {
+  bottom: 0;
+  border-top: 1px solid rgba(242, 178, 75, 0.18);
+  background: linear-gradient(180deg, #090d14 0%, #020406 100%);
+}
+
+/* Skip button */
+.vn-story-skip {
+  position: absolute;
+  top: 20px;
+  right: 28px;
+  z-index: 6;
+  pointer-events: auto;
+  background: rgba(10, 14, 20, 0.45);
+  color: rgba(236, 229, 213, 0.78);
+  border: 1px solid rgba(236, 229, 213, 0.22);
+  padding: 8px 14px;
+  font: 600 11px/1 Georgia, "Times New Roman", serif;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  border-radius: 2px;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+.vn-story-skip:hover,
+.vn-story-skip:focus-visible {
+  background: rgba(242, 178, 75, 0.12);
+  color: #ffd166;
+  border-color: rgba(255, 209, 102, 0.55);
+  outline: none;
+}
+
+/* Dialogue panel */
+.vn-story-panel {
+  position: absolute;
+  left: 110px;
+  right: 110px;
+  bottom: 112px;
+  min-height: 142px;
+  padding: 22px 34px 20px 34px;
+  z-index: 5;
+  background:
+    linear-gradient(180deg, rgba(10, 14, 20, 0.30) 0%, rgba(8, 12, 18, 0.72) 28%, rgba(6, 9, 14, 0.82) 100%);
+  border-top: 1px solid rgba(242, 178, 75, 0.28);
+  border-bottom: 1px solid rgba(242, 178, 75, 0.10);
+  box-shadow: 0 10px 40px rgba(0,0,0,0.28);
+  pointer-events: none;
+}
+.vn-story-panel-in {
+  animation: vn-story-fade 220ms ease-out;
+}
+@keyframes vn-story-fade {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.vn-story-kicker {
+  font: 700 10px/1.2 Georgia, "Times New Roman", serif;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: rgba(242, 178, 75, 0.62);
+  margin-bottom: 10px;
+}
+
+.vn-story-speaker {
+  font: 700 18px/1.2 Georgia, "Times New Roman", serif;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #ffd166;
+  margin-bottom: 10px;
+  text-shadow: 0 2px 10px rgba(0,0,0,0.7);
+  min-height: 1.2em;
+}
+
+.vn-story-text {
+  font: 400 22px/1.55 Georgia, "Times New Roman", serif;
+  color: #f2ece0;
+  text-shadow: 0 2px 10px rgba(0,0,0,0.85);
+  max-width: 980px;
+  min-height: 3.1em;
+  white-space: pre-wrap;
+}
+
+.vn-story-hint {
+  margin-top: 14px;
+  font: 600 10px/1.2 Arial, Helvetica, sans-serif;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(236, 229, 213, 0.42);
+}
+
+.vn-story-count {
+  position: absolute;
+  top: 22px;
+  right: 28px;
+  font: 700 11px/1 Arial, Helvetica, sans-serif;
+  letter-spacing: 0.14em;
+  color: rgba(236, 229, 213, 0.40);
+}
+
+/* Small-screen/narrow shell safety (game is scaled, but be safe) */
+@media (max-width: 900px) {
+  .vn-story-panel { left: 44px; right: 44px; bottom: 98px; padding: 18px 20px; }
+  .vn-story-text { font-size: 18px; }
+  .vn-story-bar { height: 58px; }
+}
+
+/* Final end card (shown after ending cutscene + finishGame) */
+.vn-endcard {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 60;
+  pointer-events: auto;
+  background: radial-gradient(ellipse 70% 55% at 50% 45%, rgba(20,16,12,0.20) 0%, rgba(0,0,0,0.72) 100%);
+}
+.vn-endcard.vn-endcard-show { display: flex; }
+.vn-endcard-inner {
+  text-align: center;
+  padding: 36px 44px 30px;
+  min-width: 420px;
+  max-width: 640px;
+  background: linear-gradient(180deg, rgba(12,14,20,0.94) 0%, rgba(6,8,12,0.96) 100%);
+  border: 1px solid rgba(242,178,75,0.28);
+  box-shadow: 0 18px 60px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,209,102,0.06) inset;
+  color: #ece5d5;
+  font-family: Georgia, "Times New Roman", serif;
+}
+.vn-endcard-kicker {
+  font: 700 11px/1.2 Georgia, "Times New Roman", serif;
+  letter-spacing: 0.32em;
+  color: rgba(242,178,75,0.7);
+  margin-bottom: 14px;
+  text-transform: uppercase;
+}
+.vn-endcard-title {
+  font: 700 72px/0.95 Georgia, "Times New Roman", serif;
+  letter-spacing: 0.08em;
+  color: #f5e6c8;
+  text-shadow: 0 4px 30px rgba(0,0,0,0.7), 0 0 60px rgba(242,178,75,0.08);
+  margin-bottom: 16px;
+}
+.vn-endcard-sub {
+  font: 400 16px/1.6 Georgia, "Times New Roman", serif;
+  color: rgba(236,229,213,0.82);
+  margin-bottom: 24px;
+}
+.vn-endcard-actions { display: flex; gap: 14px; justify-content: center; margin-bottom: 14px; flex-wrap: wrap; }
+.vn-endcard-btn {
+  pointer-events: auto;
+  background: rgba(242,178,75,0.14);
+  color: #ffd166;
+  border: 1px solid rgba(255,209,102,0.55);
+  padding: 12px 24px;
+  font: 700 12px/1 Georgia, "Times New Roman", serif;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  border-radius: 2px;
+}
+.vn-endcard-btn:hover { background: rgba(242,178,75,0.24); color: #ffe7a3; }
+.vn-endcard-btn-ghost {
+  background: rgba(255,255,255,0.04);
+  color: rgba(236,229,213,0.8);
+  border-color: rgba(236,229,213,0.25);
+}
+.vn-endcard-btn-ghost:hover { background: rgba(255,255,255,0.08); color: #fff; }
+.vn-endcard-note {
+  font: 500 10px/1.4 Arial, Helvetica, sans-serif;
+  letter-spacing: 0.06em;
+  color: rgba(236,229,213,0.38);
+}

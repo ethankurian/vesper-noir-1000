@@ -1,0 +1,69 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Water test</title>
+<style>body{margin:0;background:#000;color:#9fc6dc;font:12px monospace}canvas{display:block}</style></head>
+<body>
+<div id="hud">VESPER WATER TEST — scenes: east / south / corner / inland / minimap (keys 1-5 or ?scene=)</div>
+<canvas id="cv" width="1280" height="720"></canvas>
+<script src="../../src/core/config.js"></script>
+<script src="../../src/core/world.js"></script>
+<script>
+// Stub weather (real NC.Weather loads before water in game; stub mirrors its shape).
+window.__weatherState = { type:'rain', intensity:0.7, rain:0.75, fog:0.25, wind:0.3, windAngle:0.4, flash:0, label:'HEAVY RAIN' };
+NC.Weather = {
+  getState(){ return window.__weatherState; },
+  isRaining(){ return window.__weatherState.rain>0.05; },
+  set(type){ const m={rain:{rain:0.7,intensity:0.6,fog:0.2},storm:{rain:1,intensity:1,fog:0.35},fog:{rain:0.08,intensity:0.15,fog:0.9},drizzle:{rain:0.3,intensity:0.3,fog:0.15},clear:{rain:0,intensity:0.1,fog:0.02}}; window.__weatherState=Object.assign({type},m[type]||m.rain,{label:type.toUpperCase()}); }
+};
+</script>
+<script src="../../src/water.js"></script>
+<script>
+(function(){
+  var cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+  NC.Water.init();
+  var scenes={
+    east:   {x:2640,y:820, weather:'rain'},    // east seawall, piers, breakwater, buoys, boats (cam clamped max x=2640)
+    south:  {x:600, y:2240, weather:'storm'},  // south shore + south piers (cam clamped max y=2240)
+    corner: {x:2640,y:2240, weather:'fog'},    // SE corner, mist
+    inland: {x:900, y:700,  weather:'clear'},  // land: water base only (Roads paints over in game)
+    minimap:{x:2640,y:820,  weather:'rain'}
+  };
+  var q=new URLSearchParams(location.search);
+  var name=q.get('scene')||'east';
+  if(q.get('weather')) scenes[name].weather=q.get('weather');
+  var cam={x:0,y:0,w:1280,h:720,ox:0,oy:0};
+  function render(tSec){
+    var s=scenes[name]||scenes.east;
+    NC.Weather.set(s.weather);
+    cam.x=s.x; cam.y=s.y;
+    NC.Camera.x=s.x; NC.Camera.y=s.y; NC.Camera.ox=0; NC.Camera.oy=0;
+    ctx.fillStyle='#000'; ctx.fillRect(0,0,1280,720);
+    if(name==='minimap'){
+      ctx.fillStyle='#18202a'; ctx.fillRect(0,0,1280,720);
+      ctx.save(); ctx.translate(300,180);
+      NC.Water.draw(ctx,{x:2640,y:820,ox:0,oy:0},tSec);
+      ctx.restore();
+      // minimap strip at HUD scale
+      ctx.save(); ctx.translate(900,520); NC.Water.drawMinimap(ctx,210,150,{}); ctx.restore();
+      ctx.strokeStyle='#8b95a3'; ctx.strokeRect(900,520,210,150);
+      ctx.fillStyle='#ece5d5'; ctx.font='14px monospace'; ctx.fillText('MINIMAP 210x150 (bay = right + bottom)',900,505);
+    } else {
+      NC.Water.update(0.016);
+      NC.Water.draw(ctx,cam,tSec);
+    }
+    document.getElementById('hud').textContent='scene='+name+' weather='+s.weather+' t='+tSec.toFixed(2)+' rainRipplesOn='+NC.Water.getState().ripples+' isWater(3481,100)='+NC.Water.isWater(3481,100)+' isWater(3480,2480)='+NC.Water.isWater(3480,2480)+' isWater(100,2481)='+NC.Water.isWater(100,2481);
+  }
+  // Deterministic stills for screenshot evidence: ?t=12.5 freezes time.
+  if(q.get('t')!=null){
+    var T=parseFloat(q.get('t'))||0;
+    // pre-roll update so ripples exist in the still
+    for(var i=0;i<Math.min(400,Math.round(T*60));i++){ NC.Water.update(1/60); }
+    render(T); window.__waterRendered=true;
+  } else {
+    var t0=performance.now();
+    (function loop(now){ render((now-t0)/1000); requestAnimationFrame(loop); })(t0);
+    window.__waterRendered=true;
+  }
+  window.__setScene=function(n){ name=n; };
+})();
+</script>
+</body></html>

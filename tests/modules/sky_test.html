@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>VESPER NOIR — Sky test</title>
+<style>
+  html,body{margin:0;background:#04070c;color:#ece5d5;font-family:monospace}
+  #wrap{position:relative;width:1280px;height:720px;margin:8px auto}
+  canvas{width:1280px;height:720px;background:#000;display:block}
+  .overlay{position:absolute;left:48px;top:120px;width:520px;pointer-events:none}
+  .overlay h1{font-size:54px;letter-spacing:6px;margin:0 0 8px;color:#f2b24b;text-shadow:0 2px 18px #000}
+  .overlay p{font-size:16px;line-height:1.5;color:#cfe0ea;text-shadow:0 1px 8px #000;margin:0}
+  #bar{width:1280px;margin:0 auto 8px;font-size:13px;color:#8b95a3}
+  #bar button{background:#122636;color:#ece5d5;border:1px solid #2a7c86;padding:6px 10px;cursor:pointer;font-family:inherit}
+</style></head>
+<body>
+<div id="bar">
+  Sky test —
+  <button data-v="title">title</button>
+  <button data-v="cutscene">cutscene</button>
+  <button data-v="ending">ending</button>
+  weather: storm (mock NC.Weather) · t from ?t= · variant from ?variant=
+  <span id="state"></span>
+</div>
+<div id="wrap">
+  <canvas id="c" width="1280" height="720"></canvas>
+  <div class="overlay" id="titleOverlay">
+    <h1>VESPER NOIR</h1>
+    <p>1000 — Mara Voss owes a city.<br>Left/centre should stay calm enough<br>for this DOM title overlay.</p>
+  </div>
+</div>
+<script src="../../src/core/config.js"></script>
+<script>
+// Mock weather BEFORE sky.js proves robust storm use; remove block to test fallback.
+(function(){
+  const q = new URLSearchParams(location.search);
+  const type = q.get('weather') || 'storm';
+  window.__mockWeather = type;
+  if (type !== 'none') {
+    NC.Weather = {
+      getState(){ return type==='storm'
+        ? {type:'storm',intensity:1,rain:0.95,wind:0.7,windAngle:0.35,fog:0.35,flash:Math.max(0,Math.sin(performance.now()*0.001))*0.35,label:'HEAVY RAIN'}
+        : type==='fog'
+        ? {type:'fog',intensity:0.2,rain:0.08,wind:0.1,windAngle:0.1,fog:0.9,flash:0,label:'FOG'}
+        : {type:'rain',intensity:0.5,rain:0.5,wind:0.3,windAngle:0.2,fog:0.25,flash:0,label:'RAIN'}; },
+      isRaining(){return true;}
+    };
+  }
+})();
+</script>
+<script src="../../src/sky.js"></script>
+<script>
+(function(){
+  const q = new URLSearchParams(location.search);
+  const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+  NC.Sky.init();
+  let variant = q.get('variant') || 'title';
+  const fixedT = q.get('t') !== null ? parseFloat(q.get('t')) : null;
+  if (fixedT !== null && !isFinite(fixedT)) return;
+  const overlay = document.getElementById('titleOverlay');
+  function render(t){
+    NC.Sky.drawScene(ctx, 1280, 720, t, {variant: variant});
+    overlay.style.display = variant==='title' ? 'block' : 'none';
+    document.getElementById('state').textContent =
+      ' variant='+variant+' t='+t.toFixed(2)+' weather='+(window.__mockWeather||'fallback')+
+      ' state='+JSON.stringify(NC.Sky.getState().weather.type);
+    window.__skyReady = true; window.__skyT = t;
+  }
+  document.querySelectorAll('#bar button').forEach(b=>b.onclick=()=>{variant=b.dataset.v;});
+  let last = performance.now();
+  function loop(now){
+    const dt = Math.min(0.05,(now-last)/1000); last=now;
+    NC.Sky.update(dt);
+    render(fixedT !== null ? fixedT : NC.Sky.time);
+    if (fixedT === null) requestAnimationFrame(loop);
+  }
+  render(fixedT !== null ? fixedT : 0);
+  if (fixedT === null) requestAnimationFrame(loop);
+  // light probes for headless assertions
+  window.__skyProbe = function(){
+    return {ready: NC.Sky.ready, variant: variant, time: NC.Sky.time,
+      hasScene: typeof NC.Sky.drawScene==='function', hasVignette: typeof NC.Sky.drawVignette==='function'};
+  };
+})();
+</script>
+</body></html>

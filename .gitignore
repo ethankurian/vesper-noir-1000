@@ -1,0 +1,9 @@
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Test output: screenshots, reports, and throwaway headless Chrome profiles
+tests/artifacts/

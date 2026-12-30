@@ -1,0 +1,87 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>VESPER NOIR — Player/Combat module test</title>
+<pre id="out">running…</pre>
+<script src="../../src/core/config.js"></script>
+<script src="../../src/core/input.js"></script>
+<script src="../../src/core/world.js"></script>
+<script src="../../src/combat.js"></script>
+<script src="../../src/player.js"></script>
+<script>
+// Minimal mocks for the other agents' modules (Vehicles/Police/Audio/Game).
+(function(){
+  var out=[]; function ok(name,cond){ out.push((cond?'PASS ':'FAIL ')+name); if(!cond) window.__fails=(window.__fails||0)+1; }
+  var NC=window.NC;
+  NC.Game={state:'playing',stats:{shotsFired:0,carsSold:0,banksRobbed:0,kills:0,deaths:0,busted:0},playerDown:function(k){window.__down=k;}};
+  NC.Audio={sfx:function(){}};
+  NC.Police={heat:0,addHeat:function(n){this.heat+=n;}};
+  var carList=[];
+  NC.Vehicles={
+    getAll:function(){return carList;},
+    getNearest:function(x,y,m,f){var b=null,bd=1e9;carList.forEach(function(c){if(f&&!f(c))return;var d=Math.hypot(c.x-x,c.y-y);if(d<=m&&d<bd){bd=d;b=c;}});return b;},
+    list:carList
+  };
+  NC.Combat.init(); NC.Player.init();
+  // Reset sequence: Combat first, then Player re-registers.
+  NC.Combat.reset(); NC.Player.reset(320,716);
+  ok('player target re-registered after Combat.reset+Player.reset', NC.Combat.targets.length===1 && NC.Combat.targets[0]===NC.Player.combatTarget);
+  ok('player defaults', NC.Player.hp===100 && NC.Player.alive===true && NC.Player.ammo===12 && NC.Player.isOnFoot());
+  // Combat: same-team ignored, enemy hits player, first-hit only.
+  var hits=0;
+  NC.Combat.addTarget({x:400,y:716,r:12,team:'player',alive:true,onHit:function(){hits++;}});
+  NC.Combat.addBullet({x:380,y:716,vx:780,vy:0,damage:5,team:'player',owner:'player'});
+  NC.Combat.update(0.05);
+  ok('same-team bullet ignored', hits===0 && NC.Combat.bullets.length===0===false || hits===0);
+  var hp0=NC.Player.hp;
+  NC.Player.x=320; NC.Player.y=716;
+  NC.Combat.addBullet({x:300,y:716,vx:780,vy:0,damage:7,team:'enemy',owner:'enemy'});
+  NC.Combat.update(0.05);
+  ok('enemy bullet damages player via target', NC.Player.hp===hp0-7);
+  // Bullet stopped by solid
+  NC.World.addSolid({x:500,y:700,w:40,h:40},{});
+  NC.Combat.addBullet({x:490,y:716,vx:780,vy:0,damage:5,team:'enemy',owner:'enemy'});
+  var before=NC.Player.hp;
+  for (var i=0;i<40;i++) NC.Combat.update(0.05); // drain leftover same-team bullet by life too
+  ok('bullet stops in solid / no leak', NC.Combat.bullets.length===0 && NC.Player.hp===before);
+  NC.World.clearSolids();
+  // alive===false target pruned
+  var dead={x:0,y:0,r:5,team:'enemy',alive:false,onHit:function(){}};
+  NC.Combat.addTarget(dead); NC.Combat.update(0.016);
+  ok('alive===false target pruned', NC.Combat.targets.indexOf(dead)<0);
+  // Jack a car
+  var car={x:340,y:716,angle:0,w:44,h:22,driver:'civilian',owner:'traffic',dead:false,controls:{throttle:0,steer:0,brake:0,handbrake:false}};
+  carList.push(car);
+  NC.Input.pressed['KeyE']=true;
+  NC.Player.update(0.016);
+  ok('E jacks car', NC.Player.inCar===car && car.driver==='player' && car.ai===null);
+  ok('jack heat +0.5', NC.Police.heat===0.5);
+  ok('KeyE consumed on enter', !NC.Input.pressed['KeyE']);
+  // No shooting in car
+  NC.Input.mouse.down=true; var shots=NC.Game.stats.shotsFired;
+  NC.Player.update(0.016);
+  ok('no shooting in car', NC.Game.stats.shotsFired===shots);
+  NC.Input.mouse.down=false;
+  // E exits
+  NC.Input.pressed['KeyE']=true;
+  NC.Player.update(0.016);
+  ok('E exits car', !NC.Player.inCar && car.driver===null && NC.Player.isOnFoot());
+  // Fire on foot + cadence/ammo
+  NC.Input.mouse.down=true; NC.Player.update(0.016);
+  ok('fires on foot, shotsFired++', NC.Game.stats.shotsFired===shots+1 && NC.Player.ammo===11);
+  NC.Player.update(0.016); // within 0.16s cadence
+  ok('cadence blocks instant refire', NC.Game.stats.shotsFired===shots+1);
+  NC.Input.mouse.down=false;
+  // Regen after 6s
+  NC.Player.hp=50; NC.Player.sinceHurt=6;
+  for (var j=0;j<10;j++) NC.Player.update(0.05); // dt clamped to 0.05 per call: 10*0.3=3hp
+  ok('regen 6/s after 6s', NC.Player.hp===53);
+  // Death
+  NC.Player.takeDamage(999,'bullet');
+  ok('death calls playerDown wasted', window.__down==='wasted' && NC.Player.alive===false);
+  NC.Player.respawn();
+  ok('respawn restores', NC.Player.alive && NC.Player.hp===100 && NC.Player.ammo===12 && NC.Player.x===320 && NC.Player.y===716);
+  ok('respawn re-registers target', NC.Combat.targets.indexOf(NC.Player.combatTarget)>=0);
+  document.getElementById('out').textContent=out.join('\n')+'\n'+(window.__fails?'FAILURES: '+window.__fails:'ALL PASS');
+  console.log(out.join('\n'));
+})();
+</script>
