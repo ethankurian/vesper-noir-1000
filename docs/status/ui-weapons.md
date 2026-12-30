@@ -7,7 +7,7 @@
 
 ## Implemented
 - HUD weapon row (top-left): shows current weapon name + tier badge (non-common) with tier color coding:
-  - common: gray, uncommon: green, rare: blue, legendary: gold, mythic: red/orange.
+  - common: gray, uncommon: green, rare: blue, legendary: yellow.
   - Shows `Unarmed` when no weapon.
 - HUD ammo: shows `mag / reserve` (or mag only) next to weapon; low/empty mag tinted red. Hidden/blank when unarmed.
 - HUD armor row: shows armor bar + numeric value when armor > 0; hidden at 0 (minimal indicator by absence).

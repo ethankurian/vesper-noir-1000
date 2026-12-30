@@ -34,16 +34,16 @@
     { id: 'vesperTrust', name: 'Vesper Trust', reward: 200, story: false, requiresMission: null, requiresAfter: 'm1', marker: { x: 2730, y: 740, r: 52 } }
   ];
 
-  // Weapon tiers (common->mythic). Rarer = higher tier. Used by pickup system.
+  // Weapon tiers (common->legendary). Rarer = higher tier. Used by pickup system.
+  const TIER_COLORS = { common:'#d7d2c6', uncommon:'#7fe38a', rare:'#6ee7ef', legendary:'#ffd166' };
   const WEAPON_DEFS = [
-    { id:'pistol',   name:'Street Pistol', tier:'common',   tierRank:0, color:'#f2b24b', mag:12, damage:22, fireRate:0.16, bulletSpeed:780, spread:0.024, ammoPack:24 },
-    { id:'heavy',    name:'Heavy Pistol',  tier:'uncommon', tierRank:1, color:'#ffd166', mag:10, damage:34, fireRate:0.24, bulletSpeed:800, spread:0.018, ammoPack:20 },
-    { id:'smg',      name:'Rainmaker SMG', tier:'rare',     tierRank:2, color:'#6ee7ef', mag:24, damage:16, fireRate:0.075,bulletSpeed:840, spread:0.045, ammoPack:48 },
-    { id:'carbine',  name:'Ledger Carbine',tier:'epic',     tierRank:3, color:'#d08cff', mag:20, damage:30, fireRate:0.10, bulletSpeed:940, spread:0.014, ammoPack:40 },
-    { id:'magnum',   name:'Vesper Magnum', tier:'mythic',   tierRank:4, color:'#ff6b8a', mag:8,  damage:62, fireRate:0.30, bulletSpeed:980, spread:0.010, ammoPack:16 }
+    { id:'pistol',   name:'Street Pistol', tier:'common',    tierRank:0, color:TIER_COLORS.common,    mag:12, damage:22, fireRate:0.16, bulletSpeed:780, spread:0.024, ammoPack:24 },
+    { id:'heavy',    name:'Heavy Pistol',  tier:'uncommon',  tierRank:1, color:TIER_COLORS.uncommon,  mag:10, damage:34, fireRate:0.24, bulletSpeed:800, spread:0.018, ammoPack:20 },
+    { id:'smg',      name:'Rainmaker SMG', tier:'rare',      tierRank:2, color:TIER_COLORS.rare,      mag:24, damage:16, fireRate:0.075,bulletSpeed:840, spread:0.045, ammoPack:48 },
+    { id:'carbine',  name:'Ledger Carbine',tier:'legendary', tierRank:3, color:TIER_COLORS.legendary, mag:20, damage:30, fireRate:0.10, bulletSpeed:940, spread:0.014, ammoPack:40 },
+    { id:'magnum',   name:'Vesper Magnum', tier:'legendary', tierRank:3, color:TIER_COLORS.legendary, mag:8,  damage:62, fireRate:0.30, bulletSpeed:980, spread:0.010, ammoPack:16 }
   ];
-  const TIER_COLORS = { common:'#d7d2c6', uncommon:'#7fe38a', rare:'#6ee7ef', epic:'#d08cff', legendary:'#f2b24b', mythic:'#ff6b8a' };
-  const TIER_WEIGHTS = [0.46, 0.26, 0.16, 0.09, 0.03]; // common -> mythic
+  const TIER_WEIGHTS = [0.46, 0.26, 0.16, 0.12]; // common -> legendary
 
   // Fallback store locations (sidewalk-front spots near actual building blocks/landmarks).
   const STORE_DEFS = [
@@ -98,7 +98,8 @@
 
   // Pick a weapon tier index by rarity weights.
   function pickTierIndex(maxTier) {
-    maxTier = isFinite(maxTier) ? maxTier : 4;
+    const maxIdx = TIER_WEIGHTS.length - 1;
+    maxTier = isFinite(maxTier) ? Math.max(0, Math.min(maxIdx, maxTier | 0)) : maxIdx;
     let total = 0;
     for (let i=0;i<=maxTier;i++) total += TIER_WEIGHTS[i];
     let r = Math.random() * total;
@@ -700,8 +701,9 @@
           price: c.price,
           action: 'buyGun',
           payload: { weaponId: def.id },
-          badge: owned ? 'EQUIPPED' : (def.tier === 'mythic' ? 'LEGENDARY' : (def.tier || '').toUpperCase()),
-          color: def.color || '#fff',
+          badge: owned ? 'EQUIPPED' : (def.tier || '').toUpperCase(),
+          tier: def.tier || 'common',
+          color: def.color || TIER_COLORS[def.tier] || '#fff',
           disabled: false
         };
       }).filter(Boolean);
@@ -2167,8 +2169,8 @@
             id: 'magnum',
             name: 'Legendary Vesper Magnum',
             tier: 'legendary',
-            tierRank: 4,
-            color: TIER_COLORS.legendary || '#f2b24b',
+            tierRank: 3,
+            color: TIER_COLORS.legendary,
             // Keep strong magnum stats.
             damage: base.damage,
             mag: base.mag,

@@ -6,7 +6,7 @@
 
 ## What was implemented
 - **Ground pickups** spawned at random safe land points (rejects water/solids/roads/sidewalks/bank+Sal zones; nudged via `World.resolveCircle` fallback). Types:
-  - **Weapon pickups** (tiered common→mythic, weighted rarity): Street Pistol, Heavy Pistol, Rainmaker SMG, Ledger Carbine, Vesper Magnum. Walking over / pressing E nearby collects; pickup replaces current weapon.
+  - **Weapon pickups** (tiered common→legendary, weighted rarity): Street Pistol, Heavy Pistol, Rainmaker SMG, Ledger Carbine, Vesper Magnum. Walking over / pressing E nearby collects; pickup replaces current weapon.
   - **Ammo packs** replenish reserve ammo.
   - **Body armor** adds armor (capped).
 - **Initial spawn**: 9 weapon pickups total, including 2 common nearby-ish (`~(440,676)` near player start and `(620,860)` on Merchant Row side), plus 8 ammo packs and 4 armor pickups across the map. Spawns on `init()`/`reset()` (new game only; respawn does not call reset per contract).

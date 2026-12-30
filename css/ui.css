@@ -119,7 +119,6 @@
 .vn-weapon-name.vn-tier-uncommon{ color:#7ee08a; }
 .vn-weapon-name.vn-tier-rare{ color:#7fc0ff; }
 .vn-weapon-name.vn-tier-legendary{ color:#ffd166; text-shadow:0 0 10px rgba(255,209,102,0.2); }
-.vn-weapon-name.vn-tier-mythic{ color:#ff8a5c; text-shadow:0 0 10px rgba(255,120,80,0.25); }
 .vn-ammo{ font-size:12px; font-weight:700; color:#e8edf3; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .vn-ammo-low{ color:#ffb0a8; }
 .vn-ammo-reserve{ color:var(--vn-muted); font-weight:600; margin-left:2px; }
@@ -702,6 +701,9 @@
   font-size:14px; font-weight:800; letter-spacing:0.05em; color:#f3efe6;
   margin-bottom:3px; text-transform:uppercase;
   display:flex; align-items:center; gap:8px;
+}
+.vn-shop-item-tier-legendary .vn-shop-item-name{
+  color:#ffd166; text-shadow:0 0 10px rgba(255,209,102,0.22);
 }
 .vn-shop-swatch{
   width:14px; height:14px; border-radius:3px; flex:0 0 auto;

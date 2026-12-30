@@ -636,7 +636,7 @@
       // Render items (simple rebuild when signature changes)
       var items = Array.isArray(shop.items) ? shop.items : [];
       var sig = (shop.kind||'') + '|' + coins + '|' + items.map(function(it){
-        return [it.id, it.price, it.disabled ? 1:0, it.badge||'', it.label||''].join('~');
+        return [it.id, it.price, it.disabled ? 1:0, it.badge||'', it.label||'', it.tier||'', it.color||''].join('~');
       }).join('||');
       if (this._cache.shopKey === sig) return;
       this._cache.shopKey = sig;
@@ -647,6 +647,7 @@
         (function(item){
           var row = self._el('button', 'vn-shop-item');
           row.type = 'button';
+          if (item.tier) row.classList.add('vn-shop-item-tier-' + String(item.tier).toLowerCase());
           var affordable = coins >= (Number(item.price) || 0);
           var disabled = !!item.disabled || !affordable;
           if (item.disabled) disabled = true;
@@ -1692,7 +1693,8 @@
       if (w && typeof w === 'object') {
         var name = w.name || w.label || w.id || 'Weapon';
         var tier = String(w.tier || w.rarity || 'common').toLowerCase();
-        if (!/^(common|uncommon|rare|legendary|mythic)$/.test(tier)) tier = 'common';
+        if (tier === 'epic') tier = 'legendary';
+        if (!/^(common|uncommon|rare|legendary)$/.test(tier)) tier = 'common';
         var mag = null, reserve = null;
         if (w.ammoInMag != null) mag = w.ammoInMag;
         else if (w.magAmmo != null) mag = w.magAmmo;

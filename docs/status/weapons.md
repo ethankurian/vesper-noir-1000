@@ -5,7 +5,7 @@
 - `src/combat.js` — no functional contract change needed; verified compatible (bullets already carry damage/radius/color/glow/life/owner/team).
 
 ## What was implemented
-- **Weapon tiers** (`NC.WeaponTiers` / `NC.Player.WEAPON_TIERS`): `common`, `uncommon`, `rare`, `legendary`, `mythic`.
+- **Weapon tiers** (`NC.WeaponTiers` / `NC.Player.WEAPON_TIERS`): `common`, `uncommon`, `rare`, `legendary` (legendary is the highest tier).
   - Each defines: `name, damage, magSize, fireRate, reloadTime, bulletSpeed, range, ammoCapacity/reserveMax, color, glow`.
   - Higher tiers = more damage, larger mag, larger reserve cap, faster fire/reload, faster/longer-range bullets.
 - **Player starts with NO gun** (empty hand). LMB does nothing without a weapon.

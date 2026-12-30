@@ -85,15 +85,14 @@
   function justPressed(code) { return !!(NC.Input && NC.Input.justPressed && NC.Input.justPressed(code)); }
   function consume(code) { if (NC.Input && NC.Input.consume) { try { NC.Input.consume(code); } catch (e) {} } }
 
-  // Weapon tiers: common -> mythic. Higher = more damage, larger mag/reserve, faster fire/reload, better range.
+  // Weapon tiers: common -> legendary. Higher = more damage, larger mag/reserve, faster fire/reload, better range.
   const WEAPON_TIERS = NC.WeaponTiers = {
     common:    { id:'common',    tier:'common',    name:'Street Pistol',  damage:12, magSize:10, fireRate:0.22, reloadTime:1.30, bulletSpeed:980,  range:0.90, ammoCapacity:40,  reserveMax:40,  color:'#cfd6df', glow:'#e8eef5' },
     uncommon:  { id:'uncommon',  tier:'uncommon',  name:'Vesper .45',     damage:18, magSize:12, fireRate:0.18, reloadTime:1.15, bulletSpeed:1080, range:1.00, ammoCapacity:72,  reserveMax:72,  color:'#6ee7ef', glow:'#a8f6fb' },
     rare:      { id:'rare',      tier:'rare',      name:"Mara's Sidearm", damage:26, magSize:15, fireRate:0.15, reloadTime:1.00, bulletSpeed:1180, range:1.10, ammoCapacity:120, reserveMax:120, color:'#5aa7ff', glow:'#9dcbff' },
-    legendary: { id:'legendary', tier:'legendary', name:'Nightbreaker',   damage:38, magSize:20, fireRate:0.12, reloadTime:0.85, bulletSpeed:1300, range:1.25, ammoCapacity:180, reserveMax:180, color:'#f2b24b', glow:'#ffd37a' },
-    mythic:    { id:'mythic',    tier:'mythic',    name:'Widowmaker',     damage:55, magSize:28, fireRate:0.09, reloadTime:0.70, bulletSpeed:1450, range:1.40, ammoCapacity:260, reserveMax:260, color:'#d86bff', glow:'#f0a8ff' }
+    legendary: { id:'legendary', tier:'legendary', name:'Nightbreaker',   damage:38, magSize:20, fireRate:0.12, reloadTime:0.85, bulletSpeed:1300, range:1.25, ammoCapacity:180, reserveMax:180, color:'#ffd166', glow:'#ffe08a' }
   };
-  const TIER_ORDER = ['common','uncommon','rare','legendary','mythic'];
+  const TIER_ORDER = ['common','uncommon','rare','legendary'];
 
   function cloneWeapon(def) {
     if (!def) return null;
