@@ -2623,6 +2623,25 @@
     startStoreMinigame(store) { return this.startStoreRobbery(store); },
     openStoreMinigame(store) { return this.startStoreRobbery(store); },
 
+    // Public: end the active robbery/heist immediately ('success' | 'failed' | 'left').
+    // Used by main.playerDown so being busted/wasted mid-robbery resolves cleanly
+    // instead of leaving a half-dead minigame that blocks the UI.
+    endRobbery(outcome) {
+      if (!this.activeRobbery) return false;
+      this._finishStoreRobbery(typeof outcome === 'string' && outcome ? outcome : 'failed');
+      return true;
+    },
+
+    // Public close used by UI escape/close paths (no-op when nothing is active).
+    closeStoreMinigame(outcome) {
+      const m = this.activeRobbery;
+      if (!m) return false;
+      let out = (typeof outcome === 'string' && outcome) ? outcome : null;
+      if (!out) out = (m.phase === 'failed') ? 'failed' : ((m.cashGrabbed || 0) > 0 ? 'success' : 'left');
+      this._finishStoreRobbery(out);
+      return true;
+    },
+
     _syncStoreRobberyFields(m) {
       if (!m) return;
       m.threat = m.intimidation;
@@ -3004,6 +3023,24 @@
     update(dt) {
       dt = isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
       if (!this._built) this._buildBanks();
+      // Defensive: a robbery that was marked inactive without being finished
+      // (e.g. interrupted by death/bust) must never linger and block play.
+      if (this.activeRobbery && !this.activeRobbery.active) {
+        const stale = this.activeRobbery;
+        const tgt = stale.target;
+        if (tgt) { tgt.progress = 0; tgt.alarmed = false; if (stale.kind === 'bank') tgt._heistActive = false; }
+        if (stale.kind === 'bank') {
+          const b = this.banks[stale.bankId || stale.storeId];
+          if (b) { b._heistActive = false; b._crackHeatT = 0; b._retryCooldown = Math.max(b._retryCooldown || 0, 6); }
+        }
+        if (stale.kind === 'military') {
+          const zid = stale.militaryZoneId || stale.zoneId || stale.id;
+          if (this.military && this.military[zid]) this.military[zid].cooldown = Math.max(this.military[zid].cooldown || 0, 4);
+        }
+        this.activeRobbery = null;
+        this.storeMinigame = null;
+        this._prompt = null;
+      }
       this._updateParticles(dt);
       if (this.saleCooldown > 0) this.saleCooldown = Math.max(0, this.saleCooldown - dt);
       if (this.hotLoot > 0) this.hotLoot = Math.max(0, this.hotLoot - dt);

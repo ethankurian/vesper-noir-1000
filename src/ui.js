@@ -816,7 +816,9 @@
           else if (I.heistMinigame && typeof I.heistMinigame === 'object') mg = I.heistMinigame;
           else if (I.minigame && typeof I.minigame === 'object') mg = I.minigame;
         } catch (e) { mg = null; }
-        if (mg && (mg.active || mg.phase === 'active' || mg.state === 'active' || mg.running)) {
+        // Only treat the external minigame as live when it is not explicitly marked
+        // inactive (active === false) — a dead-but-lingering object must not hold the UI open.
+        if (mg && mg.active !== false && (mg.active || mg.phase === 'active' || mg.state === 'active' || mg.running)) {
           mg._local = false;
           return mg;
         }
@@ -1111,29 +1113,44 @@
       var E = this._els;
       if (!E.storeMg) return;
       var mg = this._getStoreMinigame();
+      // Being busted/wasted always dismisses a lingering result overlay so the
+      // respawn screen is immediately visible and usable.
+      if ((this._stateNow() === 'dead' || this._stateNow() === 'busted') && this._storeMgResultHold) {
+        this._closeStoreMinigame(true);
+        return;
+      }
       // If external minigame ended abruptly (interactions clears activeRobbery on finish),
       // keep a brief local result so the player sees success/fail feedback.
       if (!mg) {
-        if (!this._storeMgResultHold && this._storeMgLastExternal && this._storeMgLastExternalActiveT && (this._time - this._storeMgLastExternalActiveT) < 0.5) {
+        if (!this._storeMgResultHold && this._stateNow() === 'playing' && this._storeMgLastExternal && this._storeMgLastExternalActiveT && (this._time - this._storeMgLastExternalActiveT) < 0.5) {
           var s = this._storeMgLastExternal;
-          var outcome = s.outcome || (s.grabbed ? 'escaped' : ((s.timer != null && s.timer <= 0.2) ? 'failed' : 'fled'));
-          if (outcome === 'active') outcome = s.grabbed ? 'escaped' : 'fled';
+          var outcome = s.outcome;
+          if (!outcome || outcome === 'active' || outcome === 'running' || outcome === 'idle') {
+            // Snapshot was taken while the heist was still running — infer how it ended.
+            // A near-zero timer means the cops-arrive timer ran out (failed heist).
+            if (s.timer != null && s.timer <= 0.25) outcome = 'failed';
+            else if (s.grabbed) outcome = 'escaped';
+            else outcome = 'fled';
+          }
           var msg = s.message || (s.grabbed ? ('Escaped with $' + Math.round(s.cash || 0) + '.') : 'You left the store.');
+          if (outcome === 'failed') msg = 'COPS! The sirens hit the door. You bail out empty-handed.';
           this._storeMgResultHold = { t: 2.5, mg: { _local:false, active:true, phase:'result', done:true, outcome: outcome, message: msg, storeName:s.name, cash:s.cash, cashMax:s.cashMax, cashGrabbed:s.cash, reward:s.reward, timer:0, timerMax:s.timerMax||18, grabbed:s.grabbed, intimidation:s.intimidation||0, civilians:s.civilians||0 } };
           this._storeMgLastExternal = null;
           this._storeMgLastExternalActiveT = 0;
         }
-        if (this._storeMgResultHold && this._storeMgResultHold.t > 0) {
-          this._storeMgResultHold.t -= dt;
-          mg = this._storeMgResultHold.mg;
-          if (this._storeMgResultHold.t <= 0) {
-            this._storeMgResultHold = null;
-            E.storeMg.classList.remove('vn-open'); E.storeMg.classList.remove('vn-storemg-result-mode');
-            return;
-          }
-        } else {
+        if (!this._storeMgResultHold) {
           if (E.storeMg.classList.contains('vn-open')) { E.storeMg.classList.remove('vn-open'); E.storeMg.classList.remove('vn-storemg-result-mode'); }
           this._storeMgLastExternal = null;
+          return;
+        }
+        mg = this._storeMgResultHold.mg;
+      }
+      // The result hold always auto-dismisses after a short beat — never leave the
+      // menu stuck on screen (even if the player is busted / respawns while it shows).
+      if (this._storeMgResultHold && mg === this._storeMgResultHold.mg) {
+        this._storeMgResultHold.t -= dt;
+        if (this._storeMgResultHold.t <= 0) {
+          this._closeStoreMinigame(true);
           return;
         }
       }

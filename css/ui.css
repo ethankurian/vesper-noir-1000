@@ -477,6 +477,7 @@
   padding:24px 24px 120px 24px; z-index:45; pointer-events:none;
 }
 .vn-storemg.vn-open{ display:flex; }
+.vn-storemg.vn-storemg-result-mode{ padding-bottom:24px; }
 .vn-storemg-panel{
   pointer-events:auto;
   width:min(560px, calc(100vw - 48px));

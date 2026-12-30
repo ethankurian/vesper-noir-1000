@@ -126,11 +126,16 @@
         NC.Player.inCar = null;
       }
       // Close shop/robbery UI so death/bust doesn't leave overlays active.
+      // Finish any active robbery through Interactions so the minigame fully
+      // resolves instead of lingering as a frozen, unclosable overlay.
       try {
         if (NC.Interactions) {
           if (NC.Interactions.closeShop) NC.Interactions.closeShop();
           else NC.Interactions.activeShop = null;
-          if (NC.Interactions.activeRobbery) { NC.Interactions.activeRobbery.active = false; }
+          if (NC.Interactions.activeRobbery) {
+            if (typeof NC.Interactions.endRobbery === 'function') NC.Interactions.endRobbery('failed');
+            else { NC.Interactions.activeRobbery = null; NC.Interactions.storeMinigame = null; }
+          }
         }
       } catch (e) { /* guarded */ }
       if (NC.Audio) { call('Audio.setEngine', [0, false]); call('Audio.setSiren', [0]); call('Audio.sfx', [isBust ? 'bust' : 'death']); }
